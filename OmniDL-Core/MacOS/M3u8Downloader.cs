@@ -163,8 +163,6 @@ public static class M3u8Downloader
     
         void Log(string message)
         {
-            // string line = $"[{DateTime.Now:HH:mm:ss.fff}] {message}";
-            // File.AppendAllText(logPath, line + Environment.NewLine);
         }
     
         Log("========== 다운로드 시작 ==========");
@@ -181,17 +179,25 @@ public static class M3u8Downloader
             CreateNoWindow = true
         };
     
-        string path = Environment.GetEnvironmentVariable("PATH") ?? "";
-        path = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + path;
-    
-        info.Environment["PATH"] = path;
-        info.Environment["TERM"] = "xterm";
+        if (OperatingSystem.IsWindows())
+        {
+            info.Environment["PATH"] = WindowsTools.GetProcessPath(
+                WindowsTools.GetFfmpegDirectory(),
+                Path.GetDirectoryName(executable)!
+            );
+        }
+        else
+        {
+            string path = Environment.GetEnvironmentVariable("PATH") ?? "";
+            path = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + path;
+
+            info.Environment["PATH"] = path;
+            info.Environment["TERM"] = "xterm";
+        }
     
         AddArguments(
             info,
             input,
-            //"--select-audio", "lang=^en$:for=best",
-            //"--auto-select",
             "--select-video", "best",
             "--select-audio", "all",
             "--no-ansi-color",
@@ -278,26 +284,28 @@ public static class M3u8Downloader
                 Log($"파일: {Path.GetFileName(file)}");
                 Log($"크기: {new FileInfo(file).Length} bytes");
 
-                var probeInfo = new ProcessStartInfo
-                {
-                    FileName = "/opt/homebrew/bin/ffprobe",
-                    UseShellExecute = false,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    CreateNoWindow = true
-                };
-
-                AddArguments(
-                    probeInfo,
-                    "-v", "error",
-                    "-show_entries",
-                    "stream=index,codec_type,codec_name,sample_rate,channels:stream_tags=language",
-                    "-of", "json",
-                    file
-                );
-
                 try
                 {
+                    var probeInfo = new ProcessStartInfo
+                    {
+                        FileName = OperatingSystem.IsWindows()
+                            ? WindowsTools.FindExecutable("ffprobe.exe")
+                            : "/opt/homebrew/bin/ffprobe",
+                        UseShellExecute = false,
+                        RedirectStandardOutput = true,
+                        RedirectStandardError = true,
+                        CreateNoWindow = true
+                    };
+
+                    AddArguments(
+                        probeInfo,
+                        "-v", "error",
+                        "-show_entries",
+                        "stream=index,codec_type,codec_name,sample_rate,channels:stream_tags=language",
+                        "-of", "json",
+                        file
+                    );
+
                     using var probe = Process.Start(probeInfo);
 
                     if (probe == null)
@@ -354,9 +362,10 @@ public static class M3u8Downloader
 
     private static string FindExecutable(string name)
     {
-        string fileName = OperatingSystem.IsWindows()
-            ? name + ".exe"
-            : name;
+        if (OperatingSystem.IsWindows())
+            return WindowsTools.FindExecutable(name + ".exe");
+
+        string fileName = name;
 
         string[] paths =
         {

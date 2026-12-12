@@ -187,7 +187,7 @@ public static class YtDlpDownloader
             "--no-playlist",
             "--no-warnings",
             "--ffmpeg-location",
-            HomebrewBinPath,
+            OperatingSystem.IsWindows() ? WindowsTools.GetFfmpegDirectory() : HomebrewBinPath,
             "--get-url",
             "--format", "bv+ba/b",
             "--",
@@ -223,7 +223,7 @@ public static class YtDlpDownloader
     {
         string executable = FindExecutable(name);
 
-        return new ProcessStartInfo
+        var info = new ProcessStartInfo
         {
             FileName = executable,
             UseShellExecute = false,
@@ -231,6 +231,11 @@ public static class YtDlpDownloader
             RedirectStandardError = true,
             CreateNoWindow = true
         };
+
+        if (OperatingSystem.IsWindows())
+            info.Environment["PATH"] = WindowsTools.GetProcessPath(Path.GetDirectoryName(executable)!);
+
+        return info;
     }
 
     private static string FindExecutable(string name)
@@ -241,6 +246,9 @@ public static class YtDlpDownloader
                 $"지원하지 않는 실행 파일입니다: {name}"
             );
         }
+
+        if (OperatingSystem.IsWindows())
+            return WindowsTools.FindExecutable(name + ".exe");
 
         string executable = Path.Combine(
             HomebrewBinPath,
