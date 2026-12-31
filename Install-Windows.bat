@@ -75,6 +75,13 @@ if (Test-Path $temp) { Remove-Item $temp -Recurse -Force }; ^
 
 if errorlevel 1 goto error
 
+echo Registering OmniDL native host...
+
+set "OMNIDL_INSTALLER_CALL=1"
+call "%SCRIPT_DIR%Register-Native-Host.bat"
+if errorlevel 1 goto error
+set "OMNIDL_INSTALLER_CALL="
+
 echo Installation completed.
 pause
 exit /b 0
