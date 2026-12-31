@@ -37,28 +37,31 @@ if errorlevel 1 goto error
 
 if not exist "%HOST_DIR%\OmniDL-Core.exe" goto missing_host
 
-if exist "%TOOLS_DIR%\N_m3u8DL-RE.exe" (
-    if not exist "%HOST_DIR%\tools" mkdir "%HOST_DIR%\tools"
-    if errorlevel 1 goto error
-    copy /y "%TOOLS_DIR%\N_m3u8DL-RE.exe" "%HOST_DIR%\tools\N_m3u8DL-RE.exe" >nul
-    if errorlevel 1 goto error
-) else (
-    echo Warning: N_m3u8DL-RE.exe was not found. M3U8 downloads will be unavailable.
-)
-
 set "OMNIDL_HOST_EXECUTABLE=%HOST_DIR%\OmniDL-Core.exe"
 set "OMNIDL_MANIFEST_PATH=%MANIFEST_PATH%"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ^
-"$manifest = @{ name = 'com.omnidl.core'; description = 'OmniDL-Core native messaging host'; path = $env:OMNIDL_HOST_EXECUTABLE; type = 'stdio'; allowed_origins = @('chrome-extension://' + $env:OMNIDL_EXTENSION_ID + '/') }; ^
-$manifest | ConvertTo-Json -Compress | Set-Content -LiteralPath $env:OMNIDL_MANIFEST_PATH -Encoding ASCII"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference = 'Stop'; $manifest = @{ name = 'com.omnidl.core'; description = 'OmniDL-Core native messaging host'; path = $env:OMNIDL_HOST_EXECUTABLE; type = 'stdio'; allowed_origins = @('chrome-extension://' + $env:OMNIDL_EXTENSION_ID + '/') }; $manifest | ConvertTo-Json -Compress | Set-Content -LiteralPath $env:OMNIDL_MANIFEST_PATH -Encoding ASCII"
 if errorlevel 1 goto error
+if not exist "%MANIFEST_PATH%" goto missing_manifest
 
-reg.exe add "%REGISTRY_KEY%" /ve /t REG_SZ /d "%MANIFEST_PATH%" /f >nul
+reg.exe add "%REGISTRY_KEY%" /ve /t REG_SZ /d "%MANIFEST_PATH%" /f
 if errorlevel 1 goto error
 
 echo Native host registered for Chrome.
 echo Host: %HOST_DIR%\OmniDL-Core.exe
 echo Manifest: %MANIFEST_PATH%
+
+if exist "%TOOLS_DIR%\N_m3u8DL-RE.exe" (
+    if not exist "%HOST_DIR%\tools" mkdir "%HOST_DIR%\tools" >nul 2>&1
+    if errorlevel 1 (
+        echo Warning: M3U8 tool could not be copied; native host registration succeeded.
+    ) else (
+        copy /y "%TOOLS_DIR%\N_m3u8DL-RE.exe" "%HOST_DIR%\tools\N_m3u8DL-RE.exe" >nul
+        if errorlevel 1 echo Warning: M3U8 tool could not be copied; native host registration succeeded.
+    )
+) else (
+    echo Warning: N_m3u8DL-RE.exe was not found; native host registration succeeded.
+)
+
 if not defined OMNIDL_INSTALLER_CALL pause
 exit /b 0
 
@@ -84,6 +87,10 @@ goto error
 
 :missing_host
 echo The native host executable was not created.
+goto error
+
+:missing_manifest
+echo The native host manifest was not created: %MANIFEST_PATH%
 goto error
 
 :error
